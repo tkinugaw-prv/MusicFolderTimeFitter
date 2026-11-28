@@ -108,10 +108,7 @@ namespace MusicFolderTimeFitter.Services
 
             try
             {
-                musicFiles = Directory.EnumerateFiles(directory)
-                    .Where(f => Const.TARGET_EXTENSIONS.Contains(Path.GetExtension(f)))
-                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                musicFiles = EnumerateMusicFiles(directory);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {
@@ -144,6 +141,21 @@ namespace MusicFolderTimeFitter.Services
             }
 
             return BuildResult(rootPath, directory, fileInfos);
+        }
+
+        /// <summary>
+        /// フォルダー直下の集計対象ファイルを、ファイル名順（大文字小文字を区別しない序数比較）で列挙する。
+        /// </summary>
+        /// <param name="directory">対象フォルダーの絶対パス。</param>
+        /// <returns>集計対象ファイルの絶対パス（ファイル名順）。</returns>
+        /// <exception cref="UnauthorizedAccessException">フォルダーにアクセスできない場合。</exception>
+        /// <exception cref="IOException">ファイルを列挙できない場合。</exception>
+        public static List<string> EnumerateMusicFiles(string directory)
+        {
+            return Directory.EnumerateFiles(directory)
+                .Where(f => Const.TARGET_EXTENSIONS.Contains(Path.GetExtension(f)))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         /// <summary>

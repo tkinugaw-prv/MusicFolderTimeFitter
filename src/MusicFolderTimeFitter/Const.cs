@@ -23,6 +23,9 @@ namespace MusicFolderTimeFitter
         /// <summary>タグ値が存在しない場合の表示文字列。</summary>
         public const string UNKNOWN_VALUE_DISPLAY = "(不明)";
 
+        /// <summary>フォルダーに置くと作品の分割を行わない目印ファイルの名前。</summary>
+        public const string NO_SPLIT_FILE_NAME = ".nosplit";
+
         /// <summary>集計対象とする音楽ファイルの拡張子（小文字、ピリオド付き）。</summary>
         public static readonly IReadOnlySet<string> TARGET_EXTENSIONS =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
