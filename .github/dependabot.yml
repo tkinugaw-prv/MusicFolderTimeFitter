@@ -19,6 +19,11 @@ updates:
       time: "03:00"
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 5
+    # 公開から 7 日経っていない版は PR にしない。公開直後に乗っ取られた版や、
+    # すぐ取り下げ・修正される不具合版を掴むのを避けるため。
+    # セキュリティ更新にはこの待機はかからない。
+    cooldown:
+      default-days: 7
     # メジャー更新だけは 1 件ずつ出す。破壊的変更を含みうるため、
     # まとめられると「どれが原因で落ちたか」を切り分けられない。
     groups:
@@ -41,6 +46,11 @@ updates:
       time: "03:00"
       timezone: "Asia/Tokyo"
     open-pull-requests-limit: 5
+    # 公開から 7 日経っていない版は PR にしない。公開直後に乗っ取られた版や、
+    # すぐ取り下げ・修正される不具合版を掴むのを避けるため。
+    # セキュリティ更新にはこの待機はかからない。
+    cooldown:
+      default-days: 7
     groups:
       actions-minor-patch:
         update-types:
