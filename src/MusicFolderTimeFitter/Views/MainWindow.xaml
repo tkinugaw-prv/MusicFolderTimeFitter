@@ -144,6 +144,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="260" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
                                VerticalAlignment="Center"
@@ -159,7 +160,7 @@
                     <TextBox Grid.Column="2"
                              Style="{StaticResource DarkTextBoxStyle}"
                              Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
-                             ToolTip="フォルダー名・作曲者・アーティスト・アルバムアーティストを対象に絞り込みます（スペース区切りで AND 検索、Esc でクリア）">
+                             ToolTip="フォルダー名・作曲者・アーティスト・アルバムアーティスト（一部の行は再生対象の曲名も）を対象に絞り込みます（スペース区切りで AND 検索、Esc でクリア）">
                         <TextBox.InputBindings>
                             <KeyBinding Key="Escape" Command="{Binding ClearFilterCommand}" />
                         </TextBox.InputBindings>
@@ -181,6 +182,13 @@
                                    Foreground="{StaticResource TextSecondaryBrush}"
                                    Text="&#xE711;" />
                     </Button>
+                    <CheckBox Grid.Column="5"
+                              Margin="18,0,0,0"
+                              VerticalAlignment="Center"
+                              Content="一部の曲も含める"
+                              IsChecked="{Binding IncludePartialWorks}"
+                              Style="{StaticResource DarkCheckBoxStyle}"
+                              ToolTip="全体が残り時間に収まらないフォルダーでも、収まる作品（併録曲など）だけの行を表示します" />
                 </Grid>
             </Border>
 
@@ -193,10 +201,22 @@
                       RowStyle="{StaticResource ResultRowStyle}"
                       Style="{StaticResource ResultDataGridStyle}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Width="2*"
-                                        Binding="{Binding RelativePath}"
-                                        ElementStyle="{StaticResource EllipsisTextStyle}"
-                                        Header="フォルダー名" />
+                    <DataGridTemplateColumn Width="2*"
+                                            Header="フォルダー名"
+                                            SortMemberPath="DisplayName">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource EllipsisTextStyle}" Text="{Binding DisplayName}" />
+                                    <TextBlock FontSize="11"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               Style="{StaticResource EllipsisTextStyle}"
+                                               Text="{Binding PartialDescription, StringFormat='└ {0}'}"
+                                               Visibility="{Binding IsPartial, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Width="100"
                                         Binding="{Binding TotalDurationText}"
                                         ElementStyle="{StaticResource NumericCellTextStyle}"

@@ -140,7 +140,9 @@ namespace MusicFolderTimeFitter.Services
                 }
             }
 
-            return BuildResult(rootPath, directory, fileInfos);
+            bool hasNoSplitFile = File.Exists(Path.Combine(directory, Const.NO_SPLIT_FILE_NAME));
+
+            return FolderResultBuilder.CreateWhole(rootPath, directory, musicFiles, fileInfos, hasNoSplitFile);
         }
 
         /// <summary>
@@ -156,54 +158,6 @@ namespace MusicFolderTimeFitter.Services
                 .Where(f => Const.TARGET_EXTENSIONS.Contains(Path.GetExtension(f)))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-        }
-
-        /// <summary>
-        /// ファイル情報の集合からフォルダー集計結果を構築する。
-        /// </summary>
-        /// <param name="rootPath">ルートフォルダーの絶対パス。</param>
-        /// <param name="directory">集計対象フォルダーの絶対パス。</param>
-        /// <param name="fileInfos">フォルダー直下ファイルのタグ情報。</param>
-        /// <returns>フォルダー集計結果。</returns>
-        private static FolderScanResult BuildResult(
-            string rootPath,
-            string directory,
-            IReadOnlyList<MusicFileInfo> fileInfos)
-        {
-            TimeSpan totalDuration = fileInfos
-                .Aggregate(TimeSpan.Zero, (sum, f) => sum + f.Duration);
-
-            string relativePath = Path.GetRelativePath(rootPath, directory);
-
-            // ルートフォルダー自身の場合は "." になるためフォルダー名で表示する
-            if (relativePath == ".")
-            {
-                relativePath = Path.GetFileName(Path.TrimEndingDirectorySeparator(rootPath));
-            }
-
-            uint? year = RepresentativeValueSelector.SelectYear(fileInfos.Select(f => f.Year));
-
-            return new FolderScanResult
-            {
-                AbsolutePath = directory,
-                RelativePath = relativePath,
-                TotalDuration = totalDuration,
-                Composer = ToDisplay(RepresentativeValueSelector.SelectString(fileInfos.Select(f => f.Composer))),
-                Artist = ToDisplay(RepresentativeValueSelector.SelectString(fileInfos.Select(f => f.Artist))),
-                Album = ToDisplay(RepresentativeValueSelector.SelectString(fileInfos.Select(f => f.Album))),
-                AlbumArtist = ToDisplay(RepresentativeValueSelector.SelectString(fileInfos.Select(f => f.AlbumArtist))),
-                Year = year.HasValue ? year.Value.ToString() : Const.UNKNOWN_VALUE_DISPLAY,
-            };
-        }
-
-        /// <summary>
-        /// 代表値を表示用文字列に変換する（null は "(不明)"）。
-        /// </summary>
-        /// <param name="value">代表値。</param>
-        /// <returns>表示用文字列。</returns>
-        private static string ToDisplay(string? value)
-        {
-            return value ?? Const.UNKNOWN_VALUE_DISPLAY;
         }
     }
 }

@@ -30,5 +30,46 @@ namespace MusicFolderTimeFitter.Services
                 // 起動のみ行い、プロセスの終了は待たない
             }
         }
+
+        /// <inheritdoc />
+        public void LaunchFiles(string aimpExecutablePath, IReadOnlyList<string> filePaths)
+        {
+            int length = EstimateCommandLineLength(aimpExecutablePath, filePaths);
+
+            if (length > Const.MAX_COMMAND_LINE_LENGTH)
+            {
+                throw new InvalidOperationException(
+                    $"渡すファイルのパスが長すぎます（{length:N0} 文字、上限 {Const.MAX_COMMAND_LINE_LENGTH:N0} 文字）。");
+            }
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = aimpExecutablePath,
+                UseShellExecute = false,
+            };
+
+            // ArgumentList は空白や記号を含むパスも1引数として正しく引用する
+            foreach (string filePath in filePaths)
+            {
+                startInfo.ArgumentList.Add(filePath);
+            }
+
+            using (Process.Start(startInfo))
+            {
+                // 起動のみ行い、プロセスの終了は待たない
+            }
+        }
+
+        /// <summary>
+        /// プロセス起動時のコマンドラインの長さを見積もる（実行ファイルと各引数を引用符で囲み、空白で区切る前提）。
+        /// </summary>
+        /// <param name="aimpExecutablePath">AIMP 実行ファイルのパス。</param>
+        /// <param name="filePaths">引数として渡すファイルの絶対パス。</param>
+        /// <returns>コマンドラインの長さ（文字数）。</returns>
+        public static int EstimateCommandLineLength(string aimpExecutablePath, IReadOnlyList<string> filePaths)
+        {
+            // 引用符 2 文字 + 区切りの空白 1 文字を各要素に加える
+            return aimpExecutablePath.Length + 2 + filePaths.Sum(p => p.Length + 3);
+        }
     }
 }

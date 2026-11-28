@@ -134,6 +134,35 @@ namespace MusicFolderTimeFitter.Tests
         }
 
         /// <summary>
+        /// 作品の区切りと再生用のファイル一覧が結果に入り、.nosplit のあるフォルダーは分割されないことを検証する。
+        /// </summary>
+        [Fact]
+        public void ScanAsync_作品の区切りとnosplit()
+        {
+            CreateFiles("Split", "s1.flac", "s2.flac");
+            CreateFiles("NoSplit", "n1.flac", "n2.flac", Const.NO_SPLIT_FILE_NAME);
+
+            var reader = new StubTagReader(new Dictionary<string, MusicFileInfo>
+            {
+                ["s1"] = new MusicFileInfo(TimeSpan.FromMinutes(30), "Brahms", null, null, null, 0, "1. Allegro"),
+                ["s2"] = new MusicFileInfo(TimeSpan.FromMinutes(10), "Brahms", null, null, null, 0, "Tragic Overture"),
+                ["n1"] = new MusicFileInfo(TimeSpan.FromMinutes(30), "Brahms", null, null, null, 0, "1. Allegro"),
+                ["n2"] = new MusicFileInfo(TimeSpan.FromMinutes(10), "Brahms", null, null, null, 0, "Tragic Overture"),
+            });
+
+            FolderScanOutcome outcome = Scan(reader);
+
+            FolderScanResult split = outcome.Folders.Single(f => f.RelativePath == "Split");
+            FolderScanResult noSplit = outcome.Folders.Single(f => f.RelativePath == "NoSplit");
+
+            Assert.Equal(2, split.Works.Count);
+            Assert.Equal(
+                [Path.Combine(_rootPath, "Split", "s1.flac"), Path.Combine(_rootPath, "Split", "s2.flac")],
+                split.FilePaths);
+            Assert.Single(noSplit.Works);
+        }
+
+        /// <summary>
         /// 対象拡張子（.flac / .m4a）以外のファイルは集計されないことを検証する。
         /// </summary>
         [Fact]

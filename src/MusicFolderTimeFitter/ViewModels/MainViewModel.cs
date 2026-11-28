@@ -97,7 +97,20 @@ namespace MusicFolderTimeFitter.ViewModels
         [ObservableProperty]
         private int _displayedCount;
 
-        /// <summary>条件に該当したフォルダーの一覧（絞り込み前、合計時間降順）。</summary>
+        /// <summary>結果一覧に一部の曲だけの行（併録曲）も含めるか。切り替えると設定に保存する。</summary>
+        [ObservableProperty]
+        private bool _includePartialWorks;
+
+        /// <summary>コンストラクターで設定を復元中か（復元時に設定を保存し直さないため）。</summary>
+        private bool _isRestoringSettings;
+
+        /// <summary>直前のスキャンで、全体が残り時間に収まったフォルダーの行。</summary>
+        private readonly List<FolderScanResult> _wholeMatches = new();
+
+        /// <summary>直前のスキャンで、全体は収まらず一部の作品だけが収まったフォルダーの行。</summary>
+        private readonly List<FolderScanResult> _partialMatches = new();
+
+        /// <summary>条件に該当した行の一覧（絞り込み前、合計時間降順）。チェックの状態を反映する。</summary>
         private readonly List<FolderScanResult> _matchedResults = new();
 
         /// <summary>条件に該当し、かつ絞り込みに一致したフォルダーの一覧（表示用）。</summary>
@@ -170,6 +183,17 @@ namespace MusicFolderTimeFitter.ViewModels
             AppSettings settings = _settingsService.Load();
             RootFolderPath = settings.LastRootFolderPath ?? string.Empty;
             RestoreTimeInputs(settings);
+
+            _isRestoringSettings = true;
+
+            try
+            {
+                IncludePartialWorks = settings.IncludePartialWorks;
+            }
+            finally
+            {
+                _isRestoringSettings = false;
+            }
 
             Results.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmptyStateVisible));
 
@@ -292,8 +316,9 @@ namespace MusicFolderTimeFitter.ViewModels
             // 結果を空にすると選択肢が消えて選択が「すべて」に戻るため、再スキャン後に復元する
             string previousComposer = SelectedComposer;
 
-            _matchedResults.Clear();
-            ApplyFilter();
+            _wholeMatches.Clear();
+            _partialMatches.Clear();
+            RebuildMatchedResults();
 
             try
             {
@@ -306,24 +331,33 @@ namespace MusicFolderTimeFitter.ViewModels
                 FolderScanOutcome outcome =
                     await _scanner.ScanAsync(RootFolderPath, progress, CancellationToken.None);
 
-                // 合計時間 0（対象ファイルなし等）は対象外とし、残り時間以下のみを合計時間降順で表示する
-                List<FolderScanResult> matched = outcome.Folders
+                // 合計時間 0（対象ファイルなし等）は対象外とし、残り時間以下のみをフォルダー全体の行とする
+                List<FolderScanResult> wholeMatches = outcome.Folders
                     .Where(f => f.TotalDuration > TimeSpan.Zero && f.TotalDuration <= remaining.Value)
-                    .OrderByDescending(f => f.TotalDuration)
                     .ToList();
 
-                foreach (FolderScanResult folder in matched)
+                foreach (FolderScanResult folder in wholeMatches)
                 {
                     folder.Slack = remaining.Value - folder.TotalDuration;
-                    _matchedResults.Add(folder);
                 }
 
+                // 全体が収まらないフォルダーの一部の行は、チェックの切り替えで再スキャンせずに済むよう常に作っておく
+                List<FolderScanResult> partialMatches = await Task.Run(() => outcome.Folders
+                    .Where(f => f.TotalDuration > remaining.Value)
+                    .Select(f => FolderResultBuilder.TryCreatePartial(f, remaining.Value))
+                    .OfType<FolderScanResult>()
+                    .ToList());
+
+                _wholeMatches.AddRange(wholeMatches);
+                _partialMatches.AddRange(partialMatches);
+
+                // 選択肢を作る元の一覧を先に作ってから、作曲者の選択を復元して絞り込む
+                RebuildMatchedList();
                 SelectedComposer = previousComposer;
                 ApplyFilter();
 
                 ScannedCount = outcome.ScannedCount;
                 ExcludedCount = outcome.ExcludedCount;
-                MatchedCount = matched.Count;
                 StatusText = "スキャン完了";
 
                 SaveInputSettings();
@@ -342,6 +376,47 @@ namespace MusicFolderTimeFitter.ViewModels
                 IsScanning = false;
                 HasScanned = true;
             }
+        }
+
+        /// <summary>
+        /// 「一部の曲も含める」の切り替えを設定に保存し、再スキャンせずに一覧を作り直す。
+        /// </summary>
+        /// <param name="value">変更後のチェックの状態。</param>
+        partial void OnIncludePartialWorksChanged(bool value)
+        {
+            if (_isRestoringSettings)
+            {
+                return;
+            }
+
+            AppSettings settings = _settingsService.Load();
+            settings.IncludePartialWorks = value;
+            _settingsService.Save(settings);
+
+            RebuildMatchedResults();
+        }
+
+        /// <summary>
+        /// 直前のスキャン結果とチェックの状態から該当する行の一覧を作り直し、絞り込みを適用する。
+        /// </summary>
+        private void RebuildMatchedResults()
+        {
+            RebuildMatchedList();
+            ApplyFilter();
+        }
+
+        /// <summary>
+        /// 直前のスキャン結果とチェックの状態から、該当する行の一覧を合計時間降順で作り直す（絞り込みは適用しない）。
+        /// </summary>
+        private void RebuildMatchedList()
+        {
+            IEnumerable<FolderScanResult> rows = IncludePartialWorks
+                ? _wholeMatches.Concat(_partialMatches)
+                : _wholeMatches;
+
+            _matchedResults.Clear();
+            _matchedResults.AddRange(rows.OrderByDescending(f => f.TotalDuration));
+            MatchedCount = _matchedResults.Count;
         }
 
         /// <summary>絞り込み文字列が変化したら表示一覧を更新する。</summary>
@@ -443,7 +518,7 @@ namespace MusicFolderTimeFitter.ViewModels
         }
 
         /// <summary>
-        /// 指定フォルダーを AIMP で再生する。
+        /// 指定フォルダーを AIMP で再生する。一部の行は再生対象のファイルだけを渡す。
         /// </summary>
         /// <param name="folder">再生対象のフォルダー。</param>
         [RelayCommand]
@@ -468,8 +543,16 @@ namespace MusicFolderTimeFitter.ViewModels
 
             try
             {
-                _aimpLauncher.Launch(settings.AimpExecutablePath, folder.AbsolutePath);
-                StatusText = $"AIMP で再生: {folder.RelativePath}";
+                if (folder.IsPartial)
+                {
+                    _aimpLauncher.LaunchFiles(settings.AimpExecutablePath, folder.PlayTargetPaths);
+                }
+                else
+                {
+                    _aimpLauncher.Launch(settings.AimpExecutablePath, folder.AbsolutePath);
+                }
+
+                StatusText = $"AIMP で再生: {folder.DisplayName}";
             }
             catch (Exception ex)
             {

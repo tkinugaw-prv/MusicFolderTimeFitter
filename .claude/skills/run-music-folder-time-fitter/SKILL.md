@@ -28,8 +28,10 @@ dotnet build
 pwsh -NoProfile -File .claude\skills\run-music-folder-time-fitter\driver.ps1 smoke
 ```
 
-期待される出力: `スキャン: 7 件 | 該当: 3 件 | 除外: 1 件` と結果 3 行
+期待される出力: `スキャン: 9 件 | 該当: 3 件 | 除外: 1 件` と結果 3 行
 (Album_Medium_40min / BoxSet\Disc1_25min / Album_Short_15min)。
+「一部の曲も含める」がオンだと `Symphony_Overture_70min [一部]`(Tr.1-4、60 分)が加わり 4 行になる
+(`NoSplit_70min` は `.nosplit` があるので出ない)。smoke はチェックの状態を変えないので、前回の状態に依存する。
 
 ステップ実行(起動したまま操作を重ねる場合):
 
@@ -41,6 +43,7 @@ pwsh -NoProfile -File $d set-minutes -Value 60    # 所要時間モード + 60 �
 pwsh -NoProfile -File $d scan                     # スキャン開始 → 完了待ち
 pwsh -NoProfile -File $d results                  # ステータス + 結果一覧をテキスト出力
 pwsh -NoProfile -File $d set-filter -Value Medium # 結果一覧をフリーワードで絞り込み(-Value 省略でクリア)
+pwsh -NoProfile -File $d set-partial -Value on    # 「一部の曲も含める」を on / off(再スキャン不要)
 pwsh -NoProfile -File $d set-target -Value 23:59  # 目標時刻モードに切替
 pwsh -NoProfile -File $d scan
 pwsh -NoProfile -File $d screenshot               # → %TEMP%\mftf-screenshot.png
@@ -57,6 +60,7 @@ pwsh -NoProfile -File $d stop                     # 終了 + settings.json 復�
 | `set-target -Value HH:mm` | 目標時刻モードに切替えて時刻を設定(過去時刻はスキャン時にエラーダイアログ) |
 | `set-filter [-Value x]` | 結果一覧上部の絞り込み欄に入力(省略・空文字でクリア)。絞り込み中は `results` に「表示: n 件」が出る |
 | `set-composer [-Value x]` | 作曲者プルダウンを開いて選択肢を表示し、`-Value` の項目を選択(省略で一覧表示のみ。「(すべての作曲者)」で解除) |
+| `set-partial [-Value on\|off]` | 「一部の曲も含める」チェックボックスを切り替える(省略で on)。切り替えは settings.json に即保存されるが、`stop` で復元される |
 | `scan` | 「スキャン開始」を押して完了/失敗まで待機。エラーダイアログ検出時は内容を表示して throw |
 | `results` | ステータスバーの件数と DataGrid 全行をテキスト出力 |
 | `screenshot [-Path x]` | ウィンドウをキャプチャ(既定: `%TEMP%\mftf-screenshot.png`)。撮ったら必ず Read で目視確認 |
@@ -77,7 +81,7 @@ dotnet run --project src/MusicFolderTimeFitter   # ウィンドウが開く。�
 dotnet test
 ```
 
-79 件全パス(約 1 秒)。カバレッジ付き実行は README.md 参照。
+155 件全パス(約 1 秒)。カバレッジ付き実行は README.md 参照。
 
 ## Gotchas
 
@@ -92,7 +96,8 @@ dotnet test
   Duration を 0 と報告するため、ダミー音声領域が必須(実測でハマった)。
 - **DataGrid セルの値は UIA の `Name` プロパティで読む** — セル(`ClassName=DataGridCell`)は
   ValuePattern を公開するが `Value` は空文字を返す。`Current.Name` に表示文字列が入っている。
-  最終列(再生ボタン列)の Name は `項目: MusicFolderTimeFitter.Models.FolderScanResult、...` なので除外する。
+  テンプレート列(フォルダー名列・再生ボタン列)の Name は `項目: MusicFolderTimeFitter.Models.FolderScanResult、...` になるので、
+  driver はセル内の Text 要素の Name を読む(フォルダー名列は「フォルダー名 [一部] / └ Tr.1-4: …」のように 2 行目も連結)。
 - **TextBox の特定はインデックス** — Edit 要素に AutomationId がないため視覚順で
   `[0]=ルートフォルダー(読取専用) [1]=所要時間(分) [2]=目標時刻 [3]=絞り込み` と決め打ちしている。
   入力欄を追加・並べ替えたら driver の `Set-EditValue` 呼び出しを直すこと。
