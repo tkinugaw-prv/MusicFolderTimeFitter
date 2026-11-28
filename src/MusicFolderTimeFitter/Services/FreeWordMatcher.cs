@@ -7,6 +7,7 @@ namespace MusicFolderTimeFitter.Services
     /// 結果一覧のフリーワード絞り込みにおける一致判定を行うクラス。
     /// 空白区切りの各語を AND 条件とし、いずれかの検索対象列に部分一致すれば一致とみなす。
     /// アルバム・年は年号の数字が曲番号などの検索語に誤ヒットしやすいため対象外とする。
+    /// 一部の行では、再生対象の曲名も検索対象に加える。
     /// </summary>
     public static class FreeWordMatcher
     {
@@ -43,6 +44,7 @@ namespace MusicFolderTimeFitter.Services
                 folder.Composer,
                 folder.Artist,
                 folder.AlbumArtist,
+                .. folder.PlayTargetTitles,
             ];
 
             return terms.All(term => fields.Any(field => Contains(field, term)));

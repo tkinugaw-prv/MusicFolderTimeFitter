@@ -21,7 +21,7 @@
 # =============================================================================
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet("smoke", "testdata", "start", "dump", "set-minutes", "set-target", "set-filter", "set-composer", "scan", "results", "screenshot", "stop")]
+    [ValidateSet("smoke", "testdata", "start", "dump", "set-minutes", "set-target", "set-filter", "set-composer", "set-partial", "toggle-details", "scan", "results", "screenshot", "stop")]
     [string]$Action,
 
     [string]$RootFolder,
@@ -132,6 +132,22 @@ function New-TestLibrary {
         }
     }
 
+    # 交響曲(4 楽章 60 分)+ 序曲(10 分)= 70 分 → 60 分指定では全体は収まらず、
+    # 「一部の曲も含める」オンで交響曲だけの一部の行(Tr.1-4)になる
+    $movements = @("1. Allegro", "2. Adagio", "3. Scherzo", "4. Finale", "Overture Egmont")
+    foreach ($folderName in @("Symphony_Overture_70min", "NoSplit_70min")) {
+        $d = New-Item -ItemType Directory -Force (Join-Path $LibRoot $folderName)
+        for ($i = 1; $i -le 5; $i++) {
+            $seconds = if ($i -le 4) { 900 } else { 600 }
+            New-MinimalFlac -FlacPath (Join-Path $d ("{0:00}.flac" -f $i)) -DurationSeconds $seconds -Tags @{
+                ARTIST = "アーティストE"; ALBUM = "交響曲と序曲"; ALBUMARTIST = "アーティストE"; COMPOSER = "作曲者E"; DATE = "2024"; TITLE = $movements[$i - 1]
+            }
+        }
+    }
+
+    # .nosplit があるフォルダーは分割しない → 一部の行にならない
+    [System.IO.File]::WriteAllBytes((Join-Path $LibRoot "NoSplit_70min\.nosplit"), [byte[]]@())
+
     # 壊れたファイルを含むフォルダー → フォルダーごと除外される
     $d = New-Item -ItemType Directory -Force (Join-Path $LibRoot "Album_Broken")
     New-MinimalFlac -FlacPath (Join-Path $d "ok.flac") -DurationSeconds 300 -Tags @{ ARTIST = "X" }
@@ -211,6 +227,32 @@ function Set-Composer {
     else {
         $combo.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
     }
+}
+
+function Set-PartialWorks {
+    # 「一部の曲も含める」チェックボックスを on / off にする
+    param($Window, [string]$State)
+    $boxes = Find-ByType $Window ([System.Windows.Automation.ControlType]::CheckBox) "一部の曲も含める"
+    if ($boxes.Count -eq 0) { throw "チェックボックス '一部の曲も含める' が見つかりません。" }
+    $toggle = $boxes[0].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $want = if ($State -eq "off") { [System.Windows.Automation.ToggleState]::Off } else { [System.Windows.Automation.ToggleState]::On }
+    if ($toggle.Current.ToggleState -ne $want) { $toggle.Toggle() }
+    Write-Output "一部の曲も含める: $($toggle.Current.ToggleState)"
+}
+
+function Switch-RowDetails {
+    # 一部の行の2行目(開閉トグル)を押して、再生対象の曲の一覧を開閉する。-Value は一部の行の中での順番(1 始まり)
+    param($Window, [int]$Index)
+    # 作曲者プルダウン内部のトグルボタンを拾わないよう、結果一覧の行(DataItem)の中だけを探す
+    $toggles = @(Find-ByType $Window ([System.Windows.Automation.ControlType]::DataItem) |
+        Where-Object { $_.Current.ClassName -eq "DataGridRow" } | ForEach-Object {
+            Find-ByType $_ ([System.Windows.Automation.ControlType]::Button) |
+                Where-Object { $_.GetSupportedPatterns() -contains [System.Windows.Automation.TogglePattern]::Pattern }
+        })
+    if ($toggles.Count -lt $Index) { throw "一部の行の $Index 番目が見つかりません(検出数: $($toggles.Count))。" }
+    $toggle = $toggles[$Index - 1].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $toggle.Toggle()
+    Write-Output "一部の行 $Index 番目: $($toggle.Current.ToggleState)"
 }
 
 function Select-RadioByName {
@@ -301,13 +343,34 @@ function Show-Results {
     Write-Output "ステータス: $($st.Status) | $($st.Scanned) | $($st.Matched)$displayed | $($st.Excluded)"
 
     # セル値は ValuePattern ではなく Name プロパティに入る(WPF DataGridCell の UIA 実装)。
-    # 最終列(再生ボタン列)の Name は "項目: ..." になるため除外する。
-    $rows = Find-ByType $w ([System.Windows.Automation.ControlType]::DataItem)
+    # テンプレート列(フォルダー名列・再生ボタン列)の Name は "項目: ..." になるため、
+    # セル内の Text 要素の Name を読む(フォルダー名列は 1 行目と一部の行の 2 行目を " / " で連結)。
+    # 開いた行の曲の一覧(ItemsControl の項目)も DataItem になるため、DataGrid の行だけに絞る
+    $rows = @(Find-ByType $w ([System.Windows.Automation.ControlType]::DataItem) |
+        Where-Object { $_.Current.ClassName -eq "DataGridRow" })
     Write-Output "結果一覧 ($($rows.Count) 行):"
     foreach ($row in $rows) {
         $cells = Find-ByType $row ([System.Windows.Automation.ControlType]::Custom)
-        $values = $cells | ForEach-Object { $_.Current.Name } | Where-Object { $_ -and $_ -notmatch "^項目:" }
+        $values = foreach ($cell in $cells) {
+            $name = $cell.Current.Name
+            if ($name -and $name -notmatch "^項目:") { $name; continue }
+            $texts = Find-ByType $cell ([System.Windows.Automation.ControlType]::Text) |
+                Where-Object { -not $_.Current.IsOffscreen } |
+                ForEach-Object { $_.Current.Name } | Where-Object { $_ }
+            if ($texts) { $texts -join " / " }
+        }
         Write-Output ("  " + ($values -join " | "))
+
+        # 開いている一部の行は、行の下の曲の一覧(RowDetails)も出力する
+        $details = $row.FindAll([System.Windows.Automation.TreeScope]::Descendants,
+            [System.Windows.Automation.PropertyCondition]::new(
+                [System.Windows.Automation.AutomationElement]::ClassNameProperty, "DataGridDetailsPresenter"))
+        foreach ($presenter in $details) {
+            $lines = Find-ByType $presenter ([System.Windows.Automation.ControlType]::Text) | ForEach-Object { $_.Current.Name }
+            for ($i = 0; $i + 2 -lt $lines.Count + 0; $i += 3) {
+                Write-Output ("      " + ($lines[$i..($i + 2)] -join "  "))
+            }
+        }
     }
 }
 
@@ -407,6 +470,8 @@ switch ($Action) {
         Write-Output "絞り込み: '$Value'"
     }
     "set-composer" { Set-Composer (Get-MainWindow) $Value }
+    "set-partial" { Set-PartialWorks (Get-MainWindow) ($Value ? $Value : "on") }
+    "toggle-details" { Switch-RowDetails (Get-MainWindow) ($Value ? [int]$Value : 1) }
     "scan" { Invoke-Scan }
     "results" { Show-Results }
     "screenshot" { Save-Screenshot -OutPath $Path }

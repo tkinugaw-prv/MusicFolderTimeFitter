@@ -9,11 +9,13 @@ namespace MusicFolderTimeFitter.Models
     /// <param name="Album">アルバム（同上）。</param>
     /// <param name="AlbumArtist">アルバムアーティスト（同上）。</param>
     /// <param name="Year">年（0 は値なし扱い）。</param>
+    /// <param name="Title">曲名（値なしは null または空文字列）。作品の区切りに使用する。</param>
     public sealed record MusicFileInfo(
         TimeSpan Duration,
         string? Composer,
         string? Artist,
         string? Album,
         string? AlbumArtist,
-        uint Year);
+        uint Year,
+        string? Title = null);
 }

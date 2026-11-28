@@ -19,5 +19,8 @@ namespace MusicFolderTimeFitter.Models
 
         /// <summary>直前に入力した目標時刻（HH:mm 形式）。</summary>
         public string TargetTime { get; set; } = Const.DEFAULT_TARGET_TIME;
+
+        /// <summary>結果一覧に一部の曲だけの行（併録曲）も含めるか。</summary>
+        public bool IncludePartialWorks { get; set; }
     }
 }

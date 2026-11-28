@@ -24,7 +24,8 @@ namespace MusicFolderTimeFitter.Services
                     Artist: JoinValues(tag.Performers),
                     Album: tag.Album,
                     AlbumArtist: JoinValues(tag.AlbumArtists),
-                    Year: tag.Year);
+                    Year: tag.Year,
+                    Title: tag.Title);
             }
         }
 
