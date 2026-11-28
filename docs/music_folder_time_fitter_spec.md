@@ -20,8 +20,9 @@
 
 ## 技術スタック
 
-- .NET 8 / WPF（`net8.0-windows`）
-- TagLibSharp（NuGet）— タグからの再生時間・リリース日取得
+- .NET 10（LTS、サポート期限 2028-11-14）/ WPF（`net10.0-windows`）
+  - タスクトレイ常駐に Windows Forms の `NotifyIcon` を使うため `UseWindowsForms` も有効にする
+- TagLibSharp（NuGet）— タグからの再生時間・作曲者などのタグ項目・曲名の取得
 - CommunityToolkit.Mvvm（NuGet）— ObservableObject / RelayCommand
 - xUnit + coverlet.collector — コアロジックのテストとカバレッジ収集
 - ReportGenerator（`dotnet tool`）— Cobertura → HTML カバレッジレポート生成
@@ -29,7 +30,7 @@
 ## プロジェクト構成
 
 ```
-MusicFolderTimeFitter.sln
+MusicFolderTimeFitter.slnx
 README.md                          … ビルド/実行手順、環境変数テーブル（本アプリは環境変数不使用の旨を記載）
 src/MusicFolderTimeFitter/
   App.xaml / App.xaml.cs           … DI 的な組み立て（手動 new で十分）、テーマ読込
@@ -116,7 +117,7 @@ reports/                           … テスト結果 + カバレッジレポ�
 - 該当0件時は「条件に一致するフォルダーがありません」の空状態表示（絞り込みで 0 件になった場合は「絞り込み条件に一致するフォルダーがありません」）。
 - ステータスバー: 「スキャン: N 件 / 該当: N 件（緑数字）/ 表示: N 件（絞り込み中のみ）/ 除外: N 件（オレンジ `oklch(0.7 0.02 40)` 相当）」＋右側にインジケーター（スキャン中アニメーション）とステータステキスト。
 - 設定ダイアログ: 420px カード、AIMP パス（読取専用 TextBox + 参照... = `OpenFileDialog` で exe 選択）、保存で JSON 永続化。初期値は `D:\AIMP\AIMP.exe`。パスの実体（exe）が存在しない場合は再生ボタン無効化＋ツールチップで案内。
-- ルートフォルダー参照は `Microsoft.Win32.OpenFolderDialog`（.NET 8 標準）を使用。
+- ルートフォルダー参照は `Microsoft.Win32.OpenFolderDialog`（.NET 8 以降の標準 API）を使用。
 
 ### 規約対応（llm_guideline.md）
 - Allman ブレース必須（1行 if 禁止）、クラス/メソッドにヘッダコメント（XML doc）必須。
