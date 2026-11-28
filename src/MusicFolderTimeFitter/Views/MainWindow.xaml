@@ -18,6 +18,36 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!-- 一部の行の2行目（クリックで曲の一覧を開閉する、枠なしのトグル） -->
+        <Style x:Key="PartialToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <StackPanel Background="Transparent" Orientation="Horizontal">
+                            <TextBlock x:Name="Arrow"
+                                       Width="14"
+                                       VerticalAlignment="Center"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="9"
+                                       Text="&#xE76C;" />
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Arrow" Property="Text" Value="&#xE70D;" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -198,8 +228,48 @@
                       ColumnHeaderStyle="{StaticResource ResultColumnHeaderStyle}"
                       ItemsSource="{Binding Results}"
                       MouseDoubleClick="OnResultGridMouseDoubleClick"
+                      LoadingRow="OnResultGridLoadingRow"
+                      RowDetailsVisibilityMode="Collapsed"
                       RowStyle="{StaticResource ResultRowStyle}"
                       Style="{StaticResource ResultDataGridStyle}">
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate>
+                        <!-- 曲名の列幅を全行で共有し、時間の列をそろえる -->
+                        <ItemsControl Margin="42,0,0,10"
+                                      Grid.IsSharedSizeScope="True"
+                                      ItemsSource="{Binding PartialTracks}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="52" />
+                                            <ColumnDefinition Width="Auto"
+                                                              MaxWidth="560"
+                                                              SharedSizeGroup="PartialTrackTitle" />
+                                            <ColumnDefinition Width="64" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
+                                                   FontFamily="Consolas, Inter, Yu Gothic UI"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Text="{Binding TrackText}" />
+                                        <TextBlock Grid.Column="1"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource TextStatusBrush}"
+                                                   Style="{StaticResource EllipsisTextStyle}"
+                                                   Text="{Binding Title}" />
+                                        <TextBlock Grid.Column="2"
+                                                   HorizontalAlignment="Right"
+                                                   FontFamily="Consolas, Inter, Yu Gothic UI"
+                                                   FontSize="11.5"
+                                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                                   Text="{Binding DurationText}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Width="2*"
                                             Header="フォルダー名"
@@ -208,11 +278,17 @@
                             <DataTemplate>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Style="{StaticResource EllipsisTextStyle}" Text="{Binding DisplayName}" />
-                                    <TextBlock FontSize="11"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                               Style="{StaticResource EllipsisTextStyle}"
-                                               Text="{Binding PartialDescription, StringFormat='└ {0}'}"
-                                               Visibility="{Binding IsPartial, Converter={StaticResource BoolToVisibility}}" />
+                                    <!-- DataGrid のセル内の TwoWay バインディングは行の BindingGroup に入り、
+                                         既定では編集の確定まで値が戻らないため、即時に反映させる -->
+                                    <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  Style="{StaticResource PartialToggleStyle}"
+                                                  ToolTip="クリックで再生対象の曲の一覧を開閉します"
+                                                  Visibility="{Binding IsPartial, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock FontSize="11"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                   Text="{Binding PartialDescription}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </ToggleButton>
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

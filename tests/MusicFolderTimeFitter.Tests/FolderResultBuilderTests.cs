@@ -99,7 +99,8 @@ namespace MusicFolderTimeFitter.Tests
             Assert.Equal(TimeSpan.FromMinutes(2), partial.Slack);
             Assert.Equal("Brahms", partial.Composer);
             Assert.Equal("1960", partial.Year);
-            Assert.Equal("Tr.3: Tragic Overture", partial.PartialDescription);
+            Assert.Equal("Tr.3（1作品・1曲）", partial.PartialDescription);
+            Assert.Equal([new PartialTrack(3, "Tragic Overture", TimeSpan.FromMinutes(8))], partial.PartialTracks);
             Assert.Equal([Path.Combine(DIRECTORY, "03 track.flac")], partial.PlayTargetPaths);
             Assert.Equal(["Tragic Overture"], partial.PlayTargetTitles);
         }
@@ -140,24 +141,60 @@ namespace MusicFolderTimeFitter.Tests
         }
 
         /// <summary>
-        /// 2行目の説明が作品ごとに「／」で区切られ、曲名がなければファイル名で代用されることを検証する。
+        /// 2行目の説明が、作品ごとのトラックの範囲と作品数・曲数になることを検証する。
         /// </summary>
         [Fact]
-        public void BuildPartialDescription_作品ごとに区切る()
+        public void BuildPartialDescription_範囲と数()
+        {
+            MusicWork[] selected =
+            [
+                new(4, 2, TimeSpan.FromMinutes(5)),
+                new(6, 2, TimeSpan.FromMinutes(10)),
+                new(8, 1, TimeSpan.FromMinutes(3)),
+                new(9, 4, TimeSpan.FromMinutes(13)),
+            ];
+
+            Assert.Equal("Tr.5-6, 7-8, 9, 10-13（4作品・9曲）", FolderResultBuilder.BuildPartialDescription(selected));
+        }
+
+        /// <summary>
+        /// 行を開いたときの曲の一覧が再生対象の曲だけになり、曲名がなければファイル名で代用されることを検証する。
+        /// </summary>
+        [Fact]
+        public void BuildPartialTracks_再生対象の曲だけ()
         {
             MusicFileInfo[] files =
             [
                 File(10, "1. Allegro con brio"),
-                File(10, "2. Adagio"),
+                File(2.5, "2. Adagio"),
                 File(10, "3. Finale"),
-                File(10, null),
+                File(65.25, null),
             ];
             string[] paths = ["01 a.flac", "02 b.flac", "03 c.flac", @"D:\x\04 Overture Egmont.flac"];
-            MusicWork[] selected = [new(0, 3, TimeSpan.FromMinutes(30)), new(3, 1, TimeSpan.FromMinutes(10))];
+            MusicWork[] selected = [new(0, 2, TimeSpan.FromMinutes(12.5)), new(3, 1, TimeSpan.FromMinutes(65.25))];
 
-            string description = FolderResultBuilder.BuildPartialDescription(paths, files, selected);
+            IReadOnlyList<PartialTrack> tracks = FolderResultBuilder.BuildPartialTracks(paths, files, selected);
 
-            Assert.Equal("Tr.1-3: 1. Allegro con brio ほか2曲／Tr.4: 04 Overture Egmont", description);
+            Assert.Equal(["Tr.1", "Tr.2", "Tr.4"], tracks.Select(t => t.TrackText));
+            Assert.Equal(["1. Allegro con brio", "2. Adagio", "04 Overture Egmont"], tracks.Select(t => t.Title));
+            Assert.Equal(["10:00", "2:30", "1:05:15"], tracks.Select(t => t.DurationText));
+        }
+
+        /// <summary>
+        /// 行の開閉状態の変更が通知されることを検証する（画面の RowDetails の表示に使う）。
+        /// </summary>
+        [Fact]
+        public void IsExpanded_変更を通知する()
+        {
+            FolderScanResult whole = Whole([File(20, "1. Allegro"), File(8, "Overture")]);
+            var changed = new List<string?>();
+            whole.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+            whole.IsExpanded = true;
+            whole.IsExpanded = true;
+            whole.IsExpanded = false;
+
+            Assert.Equal([nameof(FolderScanResult.IsExpanded), nameof(FolderScanResult.IsExpanded)], changed);
         }
 
         /// <summary>

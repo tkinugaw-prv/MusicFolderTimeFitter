@@ -44,6 +44,7 @@ pwsh -NoProfile -File $d scan                     # スキャン開始 → 完�
 pwsh -NoProfile -File $d results                  # ステータス + 結果一覧をテキスト出力
 pwsh -NoProfile -File $d set-filter -Value Medium # 結果一覧をフリーワードで絞り込み(-Value 省略でクリア)
 pwsh -NoProfile -File $d set-partial -Value on    # 「一部の曲も含める」を on / off(再スキャン不要)
+pwsh -NoProfile -File $d toggle-details -Value 1  # 1 番目の一部の行の曲の一覧を開閉(results に曲の一覧も出る)
 pwsh -NoProfile -File $d set-target -Value 23:59  # 目標時刻モードに切替
 pwsh -NoProfile -File $d scan
 pwsh -NoProfile -File $d screenshot               # → %TEMP%\mftf-screenshot.png
@@ -61,6 +62,7 @@ pwsh -NoProfile -File $d stop                     # 終了 + settings.json 復�
 | `set-filter [-Value x]` | 結果一覧上部の絞り込み欄に入力(省略・空文字でクリア)。絞り込み中は `results` に「表示: n 件」が出る |
 | `set-composer [-Value x]` | 作曲者プルダウンを開いて選択肢を表示し、`-Value` の項目を選択(省略で一覧表示のみ。「(すべての作曲者)」で解除) |
 | `set-partial [-Value on\|off]` | 「一部の曲も含める」チェックボックスを切り替える(省略で on)。切り替えは settings.json に即保存されるが、`stop` で復元される |
+| `toggle-details [-Value n]` | n 番目(1 始まり、既定 1)の一部の行の2行目(開閉トグル)を押して、再生対象の曲の一覧を開閉する。開いた行は `results` で曲の一覧も出力される |
 | `scan` | 「スキャン開始」を押して完了/失敗まで待機。エラーダイアログ検出時は内容を表示して throw |
 | `results` | ステータスバーの件数と DataGrid 全行をテキスト出力 |
 | `screenshot [-Path x]` | ウィンドウをキャプチャ(既定: `%TEMP%\mftf-screenshot.png`)。撮ったら必ず Read で目視確認 |
@@ -81,7 +83,7 @@ dotnet run --project src/MusicFolderTimeFitter   # ウィンドウが開く。�
 dotnet test
 ```
 
-155 件全パス(約 1 秒)。カバレッジ付き実行は README.md 参照。
+157 件全パス(約 1 秒)。カバレッジ付き実行は README.md 参照。
 
 ## Gotchas
 
@@ -97,7 +99,10 @@ dotnet test
 - **DataGrid セルの値は UIA の `Name` プロパティで読む** — セル(`ClassName=DataGridCell`)は
   ValuePattern を公開するが `Value` は空文字を返す。`Current.Name` に表示文字列が入っている。
   テンプレート列(フォルダー名列・再生ボタン列)の Name は `項目: MusicFolderTimeFitter.Models.FolderScanResult、...` になるので、
-  driver はセル内の Text 要素の Name を読む(フォルダー名列は「フォルダー名 [一部] / └ Tr.1-4: …」のように 2 行目も連結)。
+  driver はセル内の Text 要素の Name を読む(フォルダー名列は「フォルダー名 [一部] / Tr.1-4(1作品・4曲)」のように 2 行目も連結)。
+  開いた一部の行の曲の一覧(RowDetails の ItemsControl)の項目も DataItem になるので、行は `ClassName=DataGridRow` で絞る。
+- **一部の行の開閉は UIA の TogglePattern で操作できる** — ただし作曲者プルダウン内部のトグルも Button+TogglePattern なので、
+  driver の `toggle-details` は DataGridRow の中だけを探す。
 - **TextBox の特定はインデックス** — Edit 要素に AutomationId がないため視覚順で
   `[0]=ルートフォルダー(読取専用) [1]=所要時間(分) [2]=目標時刻 [3]=絞り込み` と決め打ちしている。
   入力欄を追加・並べ替えたら driver の `Set-EditValue` 呼び出しを直すこと。

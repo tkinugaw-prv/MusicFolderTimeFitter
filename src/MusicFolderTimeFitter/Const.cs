@@ -29,9 +29,6 @@ namespace MusicFolderTimeFitter
         /// <summary>一部の行のフォルダー名の後ろに付ける印。</summary>
         public const string PARTIAL_ROW_MARK = "[一部]";
 
-        /// <summary>一部の行の説明で、作品同士を区切る文字。</summary>
-        public const string PARTIAL_WORK_SEPARATOR = "／";
-
         /// <summary>一部の行として出す最短の合計時間（拍手・登場の曲だけの行を避けるため）。</summary>
         public static readonly TimeSpan PARTIAL_ROW_MIN_DURATION = TimeSpan.FromMinutes(3);
 

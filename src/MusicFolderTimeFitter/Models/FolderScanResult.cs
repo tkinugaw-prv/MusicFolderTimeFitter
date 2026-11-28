@@ -1,10 +1,19 @@
+using System.ComponentModel;
+
 namespace MusicFolderTimeFitter.Models
 {
     /// <summary>
     /// フォルダー1件分の集計結果を表すクラス。一覧表示の1行に対応する。
+    /// 一部の行の開閉状態（<see cref="IsExpanded"/>）だけは画面から変更されるため変更を通知する。
     /// </summary>
-    public sealed class FolderScanResult
+    public sealed class FolderScanResult : INotifyPropertyChanged
     {
+        /// <summary>一部の行で、再生対象の曲の一覧を開いているか。</summary>
+        private bool _isExpanded;
+
+        /// <inheritdoc />
+        public event PropertyChangedEventHandler? PropertyChanged;
+
         /// <summary>フォルダーの絶対パス（AIMP 再生用）。</summary>
         public required string AbsolutePath { get; init; }
 
@@ -44,8 +53,33 @@ namespace MusicFolderTimeFitter.Models
         /// <summary>一部の行で再生対象にした作品（ファイル名順）。フォルダー全体の行では null。</summary>
         public IReadOnlyList<MusicWork>? SelectedWorks { get; init; }
 
-        /// <summary>一部の行の2行目に出す、対象トラックと曲名の説明。フォルダー全体の行では空文字列。</summary>
+        /// <summary>一部の行の2行目に出す、対象トラックの範囲と数の説明。フォルダー全体の行では空文字列。</summary>
         public string PartialDescription { get; init; } = string.Empty;
+
+        /// <summary>一部の行で再生対象になっている曲の一覧（ファイル名順）。フォルダー全体の行では空。</summary>
+        public IReadOnlyList<PartialTrack> PartialTracks { get; init; } = [];
+
+        /// <summary>
+        /// 一部の行で、再生対象の曲の一覧を開いているか。行ごとに画面から切り替える（保存しない）。
+        /// </summary>
+        public bool IsExpanded
+        {
+            get
+            {
+                return _isExpanded;
+            }
+
+            set
+            {
+                if (_isExpanded == value)
+                {
+                    return;
+                }
+
+                _isExpanded = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsExpanded)));
+            }
+        }
 
         /// <summary>フォルダー内の一部の作品だけを再生対象にした行か。</summary>
         public bool IsPartial

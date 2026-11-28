@@ -623,7 +623,8 @@ namespace MusicFolderTimeFitter.Tests
             Assert.Equal("Beethoven 3 [一部]", partial.DisplayName);
             Assert.Equal(TimeSpan.FromMinutes(50), partial.TotalDuration);
             Assert.Equal(TimeSpan.FromMinutes(5), partial.Slack);
-            Assert.Equal("Tr.1-4: 1. Allegro con brio ほか3曲", partial.PartialDescription);
+            Assert.Equal("Tr.1-4（1作品・4曲）", partial.PartialDescription);
+            Assert.False(partial.IsExpanded);
 
             viewModel.IncludePartialWorks = false;
 

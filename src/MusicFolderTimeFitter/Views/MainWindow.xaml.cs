@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using MusicFolderTimeFitter.Interop;
 using MusicFolderTimeFitter.Models;
@@ -90,16 +92,62 @@ namespace MusicFolderTimeFitter.Views
 
         /// <summary>
         /// 結果一覧の行ダブルクリックで選択フォルダーを AIMP で再生する。
+        /// 一部の行の開閉トグルや再生ボタンの上でのダブルクリックは再生しない。
         /// </summary>
         /// <param name="sender">イベント発生元。</param>
         /// <param name="e">イベント引数。</param>
         private void OnResultGridMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
+            if (IsInsideButton(e.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
             if (DataContext is MainViewModel viewModel
                 && ResultGrid.SelectedItem is FolderScanResult folder)
             {
                 viewModel.PlayFolderCommand.Execute(folder);
             }
+        }
+
+        /// <summary>
+        /// 結果一覧の行の生成時に、行の下の曲の一覧（RowDetails）の表示を行の開閉状態に連動させる。
+        /// DataGrid は行の DetailsVisibility をスタイルで設定しても DataGrid 側の設定で上書きするため、
+        /// 行ごとにバインディングを直接設定する。
+        /// </summary>
+        /// <param name="sender">イベント発生元。</param>
+        /// <param name="e">イベント引数。</param>
+        private void OnResultGridLoadingRow(object sender, DataGridRowEventArgs e)
+        {
+            e.Row.SetBinding(
+                DataGridRow.DetailsVisibilityProperty,
+                new Binding(nameof(FolderScanResult.IsExpanded))
+                {
+                    Converter = new BooleanToVisibilityConverter(),
+                });
+        }
+
+        /// <summary>
+        /// 要素がボタン（トグルボタンを含む）の中にあるかを判定する。
+        /// </summary>
+        /// <param name="element">判定する要素。</param>
+        /// <returns>ボタンの中にあれば true。</returns>
+        private static bool IsInsideButton(DependencyObject? element)
+        {
+            while (element != null)
+            {
+                if (element is System.Windows.Controls.Primitives.ButtonBase)
+                {
+                    return true;
+                }
+
+                // Run などの文書要素は VisualTreeHelper では辿れないため論理ツリーで親をたどる
+                element = element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                    ? System.Windows.Media.VisualTreeHelper.GetParent(element)
+                    : LogicalTreeHelper.GetParent(element);
+            }
+
+            return false;
         }
     }
 }

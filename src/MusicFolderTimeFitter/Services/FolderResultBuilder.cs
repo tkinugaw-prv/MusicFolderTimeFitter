@@ -98,44 +98,56 @@ namespace MusicFolderTimeFitter.Services
                 Files = whole.Files,
                 Works = whole.Works,
                 SelectedWorks = selected,
-                PartialDescription = BuildPartialDescription(whole.FilePaths, whole.Files, selected),
+                PartialDescription = BuildPartialDescription(selected),
+                PartialTracks = BuildPartialTracks(whole.FilePaths, whole.Files, selected),
                 Slack = remaining - totalDuration,
             };
         }
 
         /// <summary>
-        /// 一部の行の2行目の説明を作る。
-        /// 作品ごとに「Tr.1-4: 先頭の曲名 ほか3曲」（1曲なら「Tr.5: 曲名」）とし、作品同士は「／」で区切る。
-        /// トラックの番号はフォルダー内のファイル名順の位置（1始まり）。
+        /// 一部の行の2行目の説明を作る。作品ごとのトラックの範囲を「, 」で並べ、最後に作品数と曲数を付ける。
+        /// 例: "Tr.5-6, 7-8, 9, 10-13（4作品・9曲）"。トラックの番号はフォルダー内のファイル名順の位置（1始まり）。
+        /// </summary>
+        /// <param name="selected">再生対象の作品（ファイル名順、1件以上）。</param>
+        /// <returns>説明の文字列。</returns>
+        public static string BuildPartialDescription(IReadOnlyList<MusicWork> selected)
+        {
+            IEnumerable<string> ranges = selected.Select(work => work.Count == 1
+                ? $"{work.StartIndex + 1}"
+                : $"{work.StartIndex + 1}-{work.EndIndex + 1}");
+
+            int trackCount = selected.Sum(w => w.Count);
+
+            return $"Tr.{string.Join(", ", ranges)}（{selected.Count}作品・{trackCount}曲）";
+        }
+
+        /// <summary>
+        /// 一部の行で再生対象になっている曲の一覧を作る（行を開いたときに表示する）。
         /// </summary>
         /// <param name="filePaths">フォルダー直下のファイル（ファイル名順）。</param>
         /// <param name="files">各ファイルのタグ情報。</param>
         /// <param name="selected">再生対象の作品（ファイル名順）。</param>
-        /// <returns>説明の文字列。</returns>
-        public static string BuildPartialDescription(
+        /// <returns>曲の一覧（ファイル名順）。</returns>
+        public static IReadOnlyList<PartialTrack> BuildPartialTracks(
             IReadOnlyList<string> filePaths,
             IReadOnlyList<MusicFileInfo> files,
             IReadOnlyList<MusicWork> selected)
         {
-            IEnumerable<string> parts = selected.Select(work =>
-            {
-                string? title = files[work.StartIndex].Title;
-
-                // 曲名タグがない場合はファイル名（拡張子なし）で代用する
-                if (string.IsNullOrWhiteSpace(title))
+            return selected
+                .SelectMany(w => Enumerable.Range(w.StartIndex, w.Count))
+                .Select(i =>
                 {
-                    title = Path.GetFileNameWithoutExtension(filePaths[work.StartIndex]);
-                }
+                    string? title = files[i].Title;
 
-                if (work.Count == 1)
-                {
-                    return $"Tr.{work.StartIndex + 1}: {title.Trim()}";
-                }
+                    // 曲名タグがない場合はファイル名（拡張子なし）で代用する
+                    if (string.IsNullOrWhiteSpace(title))
+                    {
+                        title = Path.GetFileNameWithoutExtension(filePaths[i]);
+                    }
 
-                return $"Tr.{work.StartIndex + 1}-{work.EndIndex + 1}: {title.Trim()} ほか{work.Count - 1}曲";
-            });
-
-            return string.Join(Const.PARTIAL_WORK_SEPARATOR, parts);
+                    return new PartialTrack(i + 1, title.Trim(), files[i].Duration);
+                })
+                .ToList();
         }
 
         /// <summary>
