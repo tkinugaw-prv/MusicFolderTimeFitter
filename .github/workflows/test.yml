@@ -14,6 +14,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# GITHUB_TOKEN は読み取りのみに制限する（checkout に必要な最小権限）。
+# upload-artifact は GITHUB_TOKEN の権限を使わないため追加不要。
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: windows-latest
