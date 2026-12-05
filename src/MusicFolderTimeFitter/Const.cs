@@ -23,6 +23,18 @@ namespace MusicFolderTimeFitter
         /// <summary>タグ値が存在しない場合の表示文字列。</summary>
         public const string UNKNOWN_VALUE_DISPLAY = "(不明)";
 
+        /// <summary>フォルダーに置くと作品の分割を行わない目印ファイルの名前。</summary>
+        public const string NO_SPLIT_FILE_NAME = ".nosplit";
+
+        /// <summary>一部の行のフォルダー名の後ろに付ける印。</summary>
+        public const string PARTIAL_ROW_MARK = "[一部]";
+
+        /// <summary>一部の行として出す最短の合計時間（拍手・登場の曲だけの行を避けるため）。</summary>
+        public static readonly TimeSpan PARTIAL_ROW_MIN_DURATION = TimeSpan.FromMinutes(3);
+
+        /// <summary>AIMP に渡すコマンドラインの長さの上限（Windows の上限 32,767 文字に余裕を持たせた値）。</summary>
+        public const int MAX_COMMAND_LINE_LENGTH = 32000;
+
         /// <summary>集計対象とする音楽ファイルの拡張子（小文字、ピリオド付き）。</summary>
         public static readonly IReadOnlySet<string> TARGET_EXTENSIONS =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)

@@ -47,6 +47,7 @@ namespace MusicFolderTimeFitter.Tests
                     IsDurationMode = _settings.IsDurationMode,
                     DurationMinutes = _settings.DurationMinutes,
                     TargetTime = _settings.TargetTime,
+                    IncludePartialWorks = _settings.IncludePartialWorks,
                 };
             }
 
@@ -85,19 +86,35 @@ namespace MusicFolderTimeFitter.Tests
         }
 
         /// <summary>
-        /// 常に起動不可を返すテスト用の AIMP ランチャー。
+        /// 起動の可否を指定でき、渡された引数を記録するテスト用の AIMP ランチャー。
         /// </summary>
         private sealed class StubAimpLauncher : IAimpLauncher
         {
+            /// <summary>起動可能とみなすか。</summary>
+            public bool IsLaunchable { get; init; }
+
+            /// <summary>フォルダー渡しで起動したフォルダーのパス。</summary>
+            public List<string> LaunchedFolders { get; } = new();
+
+            /// <summary>ファイル渡しで起動したファイルの一覧。</summary>
+            public List<IReadOnlyList<string>> LaunchedFiles { get; } = new();
+
             /// <inheritdoc />
             public bool CanLaunch(string? aimpExecutablePath)
             {
-                return false;
+                return IsLaunchable;
             }
 
             /// <inheritdoc />
             public void Launch(string aimpExecutablePath, string folderPath)
             {
+                LaunchedFolders.Add(folderPath);
+            }
+
+            /// <inheritdoc />
+            public void LaunchFiles(string aimpExecutablePath, IReadOnlyList<string> filePaths)
+            {
+                LaunchedFiles.Add(filePaths);
             }
         }
 
@@ -105,9 +122,11 @@ namespace MusicFolderTimeFitter.Tests
         /// <param name="settingsService">使用する設定サービス。</param>
         /// <param name="scanner">使用するフォルダースキャナー。null の場合は空の結果を返すスタブ。</param>
         /// <returns>テスト用 ViewModel。</returns>
+        /// <param name="aimpLauncher">使用する AIMP ランチャー。null の場合は起動不可のスタブ。</param>
         private static MainViewModel CreateViewModelAt1400(
             ISettingsService settingsService,
-            IMusicFolderScanner? scanner = null)
+            IMusicFolderScanner? scanner = null,
+            IAimpLauncher? aimpLauncher = null)
         {
             var timeProvider = new FixedTimeProvider(
                 new DateTimeOffset(2026, 7, 12, 14, 0, 0, TimeSpan.Zero));
@@ -116,7 +135,7 @@ namespace MusicFolderTimeFitter.Tests
                 scanner ?? new StubScanner(),
                 new RemainingTimeCalculator(timeProvider),
                 settingsService,
-                new StubAimpLauncher());
+                aimpLauncher ?? new StubAimpLauncher());
         }
 
         /// <summary>
@@ -522,6 +541,177 @@ namespace MusicFolderTimeFitter.Tests
             MainViewModel viewModel = CreateViewModelAt1400(new FakeSettingsService());
 
             Assert.Equal("条件に一致するフォルダーがありません", viewModel.EmptyStateText);
+        }
+
+        /// <summary>
+        /// 一部の行のテスト用に、交響曲（50 分）と序曲（10 分）からなる 60 分のフォルダーを作る。
+        /// </summary>
+        /// <returns>フォルダー全体の行。</returns>
+        private static FolderScanResult CreateSymphonyWithOverture()
+        {
+            MusicFileInfo[] files =
+            [
+                new(TimeSpan.FromMinutes(20), "Beethoven", "Bohm", null, null, 0, "1. Allegro con brio"),
+                new(TimeSpan.FromMinutes(15), "Beethoven", "Bohm", null, null, 0, "2. Marcia funebre"),
+                new(TimeSpan.FromMinutes(5), "Beethoven", "Bohm", null, null, 0, "3. Scherzo"),
+                new(TimeSpan.FromMinutes(10), "Beethoven", "Bohm", null, null, 0, "4. Finale"),
+                new(TimeSpan.FromMinutes(10), "Beethoven", "Bohm", null, null, 0, "Overture Egmont"),
+            ];
+
+            string directory = @"D:\Music\Beethoven 3";
+            string[] paths = Enumerable.Range(1, files.Length)
+                .Select(i => Path.Combine(directory, $"{i:00}.flac"))
+                .ToArray();
+
+            return FolderResultBuilder.CreateWhole(@"D:\Music", directory, paths, files, hasNoSplitFile: false);
+        }
+
+        /// <summary>
+        /// 一部の行のテスト用に、55 分のスキャンを実行済みの ViewModel を生成する。
+        /// 対象は 40 分のフォルダー（全体が収まる）と、60 分の交響曲＋序曲のフォルダー（一部だけ収まる）。
+        /// </summary>
+        /// <param name="settingsService">使用する設定サービス。</param>
+        /// <param name="aimpLauncher">使用する AIMP ランチャー。</param>
+        /// <returns>スキャン済みのテスト用 ViewModel。</returns>
+        private static async Task<MainViewModel> CreatePartialScannedViewModelAsync(
+            FakeSettingsService settingsService,
+            IAimpLauncher? aimpLauncher = null)
+        {
+            var scanner = new StubScanner(
+            [
+                CreateFolder("Goldberg", 40, "Bach", "Glenn Gould"),
+                CreateSymphonyWithOverture(),
+            ]);
+
+            MainViewModel viewModel = CreateViewModelAt1400(settingsService, scanner, aimpLauncher);
+            viewModel.RootFolderPath = Path.GetTempPath();
+            viewModel.DurationMinutesText = "55";
+
+            await viewModel.StartScanCommand.ExecuteAsync(null);
+
+            return viewModel;
+        }
+
+        /// <summary>
+        /// チェックがオフの一覧は、全体が収まるフォルダーだけ（現行と同じ）になることを検証する。
+        /// </summary>
+        [Fact]
+        public async Task IncludePartialWorks_オフは全体の行だけ()
+        {
+            MainViewModel viewModel = await CreatePartialScannedViewModelAsync(new FakeSettingsService());
+
+            Assert.False(viewModel.IncludePartialWorks);
+            Assert.Equal(["Goldberg"], viewModel.Results.Select(r => r.RelativePath));
+            Assert.Equal(1, viewModel.MatchedCount);
+        }
+
+        /// <summary>
+        /// チェックをオンにすると、再スキャンなしで一部の行が合計時間順に加わり、該当件数に反映されることを検証する。
+        /// </summary>
+        [Fact]
+        public async Task IncludePartialWorks_オンで一部の行が加わる()
+        {
+            MainViewModel viewModel = await CreatePartialScannedViewModelAsync(new FakeSettingsService());
+
+            viewModel.IncludePartialWorks = true;
+
+            Assert.Equal(["Beethoven 3", "Goldberg"], viewModel.Results.Select(r => r.RelativePath));
+            Assert.Equal(2, viewModel.MatchedCount);
+
+            FolderScanResult partial = viewModel.Results[0];
+            Assert.True(partial.IsPartial);
+            Assert.Equal("Beethoven 3 [一部]", partial.DisplayName);
+            Assert.Equal(TimeSpan.FromMinutes(50), partial.TotalDuration);
+            Assert.Equal(TimeSpan.FromMinutes(5), partial.Slack);
+            Assert.Equal("Tr.1-4（1作品・4曲）", partial.PartialDescription);
+            Assert.False(partial.IsExpanded);
+
+            viewModel.IncludePartialWorks = false;
+
+            Assert.Equal(["Goldberg"], viewModel.Results.Select(r => r.RelativePath));
+            Assert.Equal(1, viewModel.MatchedCount);
+        }
+
+        /// <summary>
+        /// チェックの切り替えがその時点で設定に保存されることを検証する。
+        /// </summary>
+        [Fact]
+        public void IncludePartialWorks_切り替えで設定に保存される()
+        {
+            var settingsService = new FakeSettingsService();
+            MainViewModel viewModel = CreateViewModelAt1400(settingsService);
+
+            viewModel.IncludePartialWorks = true;
+            Assert.True(settingsService.Saved.IncludePartialWorks);
+
+            viewModel.IncludePartialWorks = false;
+            Assert.False(settingsService.Saved.IncludePartialWorks);
+        }
+
+        /// <summary>
+        /// 保存されたチェックの状態が起動時に復元されることを検証する。
+        /// </summary>
+        [Fact]
+        public void IncludePartialWorks_設定から復元される()
+        {
+            var settingsService = new FakeSettingsService(new AppSettings { IncludePartialWorks = true });
+
+            MainViewModel viewModel = CreateViewModelAt1400(settingsService);
+
+            Assert.True(viewModel.IncludePartialWorks);
+        }
+
+        /// <summary>
+        /// 絞り込みのクリアではチェックの状態が変わらないことを検証する。
+        /// </summary>
+        [Fact]
+        public async Task ClearFilterCommand_チェックは変わらない()
+        {
+            var settingsService = new FakeSettingsService(new AppSettings { IncludePartialWorks = true });
+            MainViewModel viewModel = await CreatePartialScannedViewModelAsync(settingsService);
+            viewModel.FilterText = "bach";
+
+            viewModel.ClearFilterCommand.Execute(null);
+
+            Assert.True(viewModel.IncludePartialWorks);
+            Assert.Equal(2, viewModel.Results.Count);
+        }
+
+        /// <summary>
+        /// 一部の行は、再生対象の曲名でもフリーワード絞り込みに一致することを検証する。
+        /// </summary>
+        [Fact]
+        public async Task FilterText_一部の行は再生対象の曲名に一致する()
+        {
+            var settingsService = new FakeSettingsService(new AppSettings { IncludePartialWorks = true });
+            MainViewModel viewModel = await CreatePartialScannedViewModelAsync(settingsService);
+
+            viewModel.FilterText = "funebre";
+            Assert.Equal(["Beethoven 3"], viewModel.Results.Select(r => r.RelativePath));
+
+            // 再生対象外の曲名（序曲）には一致しない
+            viewModel.FilterText = "Egmont";
+            Assert.Empty(viewModel.Results);
+        }
+
+        /// <summary>
+        /// 一部の行の再生ではファイルの一覧を、全体の行の再生ではフォルダーを AIMP に渡すことを検証する。
+        /// </summary>
+        [Fact]
+        public async Task PlayFolder_一部の行はファイルを渡す()
+        {
+            var launcher = new StubAimpLauncher { IsLaunchable = true };
+            var settingsService = new FakeSettingsService(new AppSettings { IncludePartialWorks = true });
+            MainViewModel viewModel = await CreatePartialScannedViewModelAsync(settingsService, launcher);
+
+            viewModel.PlayFolderCommand.Execute(viewModel.Results[0]);
+            viewModel.PlayFolderCommand.Execute(viewModel.Results[1]);
+
+            IReadOnlyList<string> files = Assert.Single(launcher.LaunchedFiles);
+            Assert.Equal(
+                Enumerable.Range(1, 4).Select(i => Path.Combine(@"D:\Music\Beethoven 3", $"{i:00}.flac")),
+                files);
+            Assert.Equal([Path.Combine(@"D:\Music", "Goldberg")], launcher.LaunchedFolders);
         }
     }
 }
